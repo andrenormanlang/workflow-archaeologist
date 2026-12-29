@@ -68,22 +68,39 @@ describe('parseRemote', () => {
 });
 
 describe('resolveRepo', () => {
-  it('prefers an existing local path over GitHub shorthand', async () => {
-    // looks like owner/repo, but exists relative to the package root
-    const resolved = await resolveRepo('src/extractor');
-    expect(resolved.isRemote).toBe(false);
-    expect(resolved.repoPath).toBe(path.resolve('src/extractor'));
+  it('resolves a local repo to its absolute path', async () => {
+    const repo = sourceRepo();
+    const resolved = await resolveRepo(path.relative(process.cwd(), repo), 'local');
+    expect(resolved).toMatchObject({ repoPath: repo, displayName: repo, isRemote: false });
   });
+
+  it.each(['/nonexistent/repo', 'octo/repo', 'https://github.com/octo/repo'])(
+    'throws REPO_NOT_FOUND for local %s',
+    async input => {
+      const err = await resolveRepo(input, 'local').catch(e => e);
+      expect(err.code).toBe('REPO_NOT_FOUND');
+      expect(err.cause.message).toContain('No git repository at');
+    }
+  );
+
+  it.each(['./repo', 'repo', 'ext::sh -c whoami'])(
+    'throws REPO_NOT_FOUND for remote %s',
+    async input => {
+      const err = await resolveRepo(input, 'remote').catch(e => e);
+      expect(err.code).toBe('REPO_NOT_FOUND');
+      expect(err.cause.message).toContain('Not a git URL');
+    }
+  );
 
   it('never deletes a local repo on cleanup', async () => {
     const repo = sourceRepo();
-    (await resolveRepo(repo)).cleanup();
+    (await resolveRepo(repo, 'local')).cleanup();
     expect(fs.existsSync(path.join(repo, CI))).toBe(true);
   });
 
   it('clones a remote with workflow blobs only, then cleans up', async () => {
     const source = sourceRepo();
-    const resolved = await resolveRepo(pathToFileURL(source).href);
+    const resolved = await resolveRepo(pathToFileURL(source).href, 'remote');
     try {
       expect(resolved.isRemote).toBe(true);
 
@@ -105,7 +122,7 @@ describe('resolveRepo', () => {
     const repo = track(makeRepo());
     write(repo, 'README.md', 'hi\n');
     commitAll(repo, 'init');
-    const resolved = await resolveRepo(pathToFileURL(repo).href);
+    const resolved = await resolveRepo(pathToFileURL(repo).href, 'remote');
     try {
       expect(await extractWorkflowCommits(resolved.repoPath)).toEqual([]);
     } finally {
@@ -115,14 +132,14 @@ describe('resolveRepo', () => {
 
   it('throws CLONE_FAILED and leaves no temp directory', async () => {
     const before = tempClones();
-    await expect(resolveRepo('file:///nonexistent/repo'))
+    await expect(resolveRepo('file:///nonexistent/repo', 'remote'))
       .rejects.toMatchObject({ code: 'CLONE_FAILED' });
     expect(tempClones()).toEqual(before);
   });
 
   it('redacts URL credentials from clone errors', async () => {
     // port 1 refuses connections, so this fails without leaving the machine
-    const err = await resolveRepo('http://user:s3cret@127.0.0.1:1/o/r.git').catch(e => e);
+    const err = await resolveRepo('http://user:s3cret@127.0.0.1:1/o/r.git', 'remote').catch(e => e);
     expect(err.code).toBe('CLONE_FAILED');
     expect(err.cause.message).toContain('127.0.0.1');
     expect(err.cause.message).not.toContain('s3cret');

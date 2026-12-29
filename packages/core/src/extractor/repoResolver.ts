@@ -4,6 +4,8 @@ import os from 'os';
 import path from 'path';
 import { AnalysisError } from '../index.js';
 
+export type RepoSource = 'local' | 'remote';
+
 export type GitHubRepo = { owner: string; repo: string };
 
 export type Remote = {
@@ -87,12 +89,27 @@ async function cloneWorkflowHistory(url: string, dir: string): Promise<void> {
   }
 }
 
-export async function resolveRepo(input: string): Promise<ResolvedRepo> {
-  const remote = fs.existsSync(input) ? null : parseRemote(input);
+function repoNotFound(message: string): AnalysisError {
+  return new AnalysisError('REPO_NOT_FOUND', {
+    cause: new Error(redactCredentials(message)),
+  });
+}
 
-  if (!remote) {
+export async function resolveRepo(
+  input: string,
+  source: RepoSource
+): Promise<ResolvedRepo> {
+  if (source === 'local') {
     const repoPath = path.resolve(input);
+    if (!fs.existsSync(path.join(repoPath, '.git'))) {
+      throw repoNotFound(`No git repository at ${repoPath}`);
+    }
     return { repoPath, displayName: repoPath, isRemote: false, cleanup: () => {} };
+  }
+
+  const remote = parseRemote(input);
+  if (!remote) {
+    throw repoNotFound(`Not a git URL or GitHub owner/repo: ${input}`);
   }
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-archaeologist-'));

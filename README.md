@@ -45,22 +45,32 @@ Set your Anthropic API key, either by exporting `ANTHROPIC_API_KEY` or with a
 cp .env.example .env   # then fill in ANTHROPIC_API_KEY
 ```
 
-The CLI doesn't load `.env` by itself: add `--env-file=.env` after `node` in the
-commands below (needs Node.js 20.6+).
-
-Run the CLI against a local repo:
+Make the `dig` command available everywhere, by linking it into a folder on your
+`PATH`:
 
 ```bash
-node packages/cli/dist/index.js analyze ./path/to/repo
+ln -s "$PWD/packages/cli/bin/dig.js" ~/.local/bin/dig
 ```
 
-Or against a remote one, by URL or GitHub shorthand:
+> `dig` is also the name of a common DNS lookup tool. If you use that one, link this
+> under another name, such as `~/.local/bin/wa-dig`.
+
+Analyse a repository on your computer:
 
 ```bash
-node packages/cli/dist/index.js analyze owner/repo
-node packages/cli/dist/index.js analyze https://gitlab.com/group/repo.git
-node packages/cli/dist/index.js analyze git@github.com:owner/private-repo.git
+dig local ./path/to/repo
 ```
+
+Or a remote one, by URL, SSH address or GitHub shorthand:
+
+```bash
+dig remote https://gitlab.com/group/repo.git
+dig remote git@github.com:owner/private-repo.git
+dig remote owner/repo
+```
+
+The report is saved in the folder you run `dig` from. The command loads the `.env`
+file of this project, whichever folder that is.
 
 Remote repositories are cloned to a temp directory (full history, but only
 workflow file contents) and removed afterwards. Private repositories use your
@@ -88,7 +98,7 @@ are not included.
 | `--output <path>` | Report path (default: `report.md` or `report.pdf`) |
 | `--max-commits <number>` | Maximum workflow changes to analyse (default: 50) |
 | `--github-token <token>` | Adds pull request context from GitHub |
-| `--github-owner <owner>`, `--github-repo <repo>` | Needed with a token for local repos; inferred for GitHub remotes |
+| `--github-owner <owner>`, `--github-repo <repo>` | `dig local` only: needed with a token. Inferred for GitHub remotes |
 | `--anthropic-key <key>` | Overrides `ANTHROPIC_API_KEY` |
 | `--no-cache` | Re-analyses everything and replaces cached results |
 
