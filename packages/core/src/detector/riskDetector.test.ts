@@ -237,4 +237,29 @@ describe('riskDetector', () => {
     expect(result).toEqual([]);
   });
 
+
+  it('does not flag local actions, which cannot have a version ref', () => {
+    const yaml = 'jobs:\n  build:\n    steps:\n      - uses: ./\n      - uses: ./my-action\n';
+    expect(detectRisks(yaml, 'ci.yml')).toEqual([]);
+  });
+
+  it.each([
+    'docker://alpine:3.20',
+    'docker://ghcr.io/org/image:v1',
+    'docker://localhost:5000/image:1.2',
+    'docker://alpine@sha256:' + 'a'.repeat(64),
+  ])('does not flag versioned Docker image %s', uses => {
+    expect(detectRisks(`jobs:\n  build:\n    steps:\n      - uses: ${uses}\n`, 'ci.yml')).toEqual([]);
+  });
+
+  it.each([
+    ['docker://bitnami/git:latest', 'moving tag ":latest"'],
+    ['docker://alpine', 'has no tag'],
+    ['docker://localhost:5000/image', 'has no tag'],
+  ])('flags unpinned Docker image %s', (uses, message) => {
+    const flags = detectRisks(`jobs:\n  build:\n    steps:\n      - uses: ${uses}\n`, 'ci.yml');
+    expect(flags).toHaveLength(1);
+    expect(flags[0].type).toBe('UNPINNED_ACTION');
+    expect(flags[0].description).toContain(message);
+  });
 });

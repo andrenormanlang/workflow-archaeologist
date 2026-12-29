@@ -7,6 +7,7 @@ import {
   detectRisks,
   assembleReport,
   createCache,
+  readWorkflowFiles,
 } from "@workflow-archaeologist/core";
 import { generateMarkdown } from "./reporter/markdown.js";
 import { generatePdf } from "./reporter/pdf.js";
@@ -120,10 +121,10 @@ program
 
         // step 4 — risk detection
         console.log("🛡️  Running risk detector...");
-        const { detectRisks: detect } =
-          await import("@workflow-archaeologist/core");
-        const allFiles = [...new Set(commits.map((c) => c.filePath))];
-        const risks = allFiles.flatMap(() => []);
+        const workflowFiles = await readWorkflowFiles(absPath);
+        const risks = workflowFiles.flatMap((f) =>
+          detectRisks(f.content, f.filePath),
+        );
         console.log(`   Found ${risks.length} risk flags`);
 
         // step 5 — assemble report

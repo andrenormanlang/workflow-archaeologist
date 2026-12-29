@@ -1,6 +1,7 @@
 export * from './types/index.js';
 export * from './extractor/gitExtractor.js';
 export * from './extractor/githubEnricher.js';
+export * from './extractor/workflowFiles.js';
 export * from './ai/analyzer.js';
 export * from './ai/prompts.js';
 export * from './detector/riskDetector.js';

@@ -29,6 +29,9 @@ line?: number;
 
 - Flag any `uses:` value where the version ref is `main`, `master`, `latest`, or is absent entirely.
 - Pinned means: a full 40-char SHA (`@abcdef1234...`) or a semver tag (`@v3`, `@v3.1.2`). These are safe and must NOT be flagged.
+- Local actions (`uses: ./path`) cannot have a version ref and must NOT be flagged.
+- Docker images (`uses: docker://image`) are pinned by a version tag or a digest.
+  Flag them when the tag is missing or is `latest`, `main`, `master` or `head`.
 - One flag per unpinned `uses:` occurrence.
 
 ### HARDCODED_SECRET
@@ -92,3 +95,7 @@ line?: number;
 13. `timeout-minutes: 30` → NOT flagged.
 14. Multiple risk types in one file → all are returned.
 15. Workflow with no jobs key → returns `[]` without throwing.
+16. Local action (`uses: ./path`) → NOT flagged.
+17. Docker image with a version tag or digest → NOT flagged, including when the
+    registry has a port.
+18. Docker image with no tag or `:latest` → flagged.

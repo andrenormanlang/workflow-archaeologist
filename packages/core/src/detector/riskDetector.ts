@@ -23,12 +23,31 @@ function flag(
   return { type, filePath, description, ...(line !== undefined ? { line } : {}) };
 }
 
+/** Checks `docker://[registry[:port]/]image[:tag][@digest]`. */
+function checkDockerImage(uses: string, filePath: string): RiskFlag[] {
+  const image = uses.slice('docker://'.length);
+  if (image.includes('@')) return []; // pinned to a digest
+
+  // a colon before the last slash belongs to the registry port, not a tag
+  const [, tag] = image.slice(image.lastIndexOf('/') + 1).split(':');
+  if (tag && !UNPINNED_REFS.test(tag)) return [];
+
+  const problem = tag ? `uses the moving tag ":${tag}"` : 'has no tag, so it uses ":latest"';
+  return [flag('UNPINNED_ACTION', filePath,
+    `Docker image "${uses}" ${problem} — pin to a version tag or digest`)];
+}
+
 function checkUnpinnedActions(steps: any[], filePath: string): RiskFlag[] {
   const flags: RiskFlag[] = [];
   if (!Array.isArray(steps)) return flags;
 
   for (const step of steps) {
     if (!step?.uses || typeof step.uses !== 'string') continue;
+    if (step.uses.startsWith('./')) continue; // local actions cannot have a ref
+    if (step.uses.startsWith('docker://')) {
+      flags.push(...checkDockerImage(step.uses, filePath));
+      continue;
+    }
     const [, ref] = step.uses.split('@');
     if (!ref) {
       flags.push(flag('UNPINNED_ACTION', filePath,

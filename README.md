@@ -40,6 +40,9 @@ Run the CLI against a local repo:
 pnpm --filter @workflow-archaeologist/cli run start -- ./path/to/repo
 ```
 
+Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
+are not included.
+
 ---
 
 ## Development
@@ -75,10 +78,11 @@ pnpm build
 | Module | Spec | Tests | Implementation |
 | --- | --- | --- | --- |
 | `gitExtractor` | ✅ | ✅ 10/10 | ✅ |
-| `riskDetector` | ✅ | ✅ 15/15 | ✅ |
+| `riskDetector` | ✅ | ✅ 23/23 | ✅ |
 | `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
 | `analyzer` | ✅ | ✅ 14/14 | ✅ |
 | `cache/db` | ✅ | ✅ 10/10 | ✅ |
+| `workflowFiles` | ✅ | ✅ | ✅ |
 | `cli reporter` | ⬜ | ⬜ | ⬜ |
 
 **105 tests passing across 5 modules.**
@@ -108,6 +112,7 @@ written.
 - [riskDetector.spec.md](docs/specs/riskDetector.spec.md)
 - [githubEnricher.spec.md](docs/specs/githubEnricher.spec.md)
 - [analyzer.spec.md](docs/specs/analyzer.spec.md)
+- [workflowFiles.spec.md](docs/specs/workflowFiles.spec.md)
 
 ---
 
