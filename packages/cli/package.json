@@ -3,7 +3,7 @@
     "version": "0.1.0",
     "type": "module",
     "bin": {
-        "workflow-archaeologist": "dist/index.js"
+        "dig": "bin/dig.js"
     },
     "scripts": {
         "build": "tsc -b && node -e \"fs.cpSync('src/reporter/templates', 'dist/reporter/templates', { recursive: true })\"",

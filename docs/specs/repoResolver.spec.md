@@ -9,9 +9,10 @@ git directory that the rest of the pipeline can read.
 
 ## Inputs
 
-- `input: string` — one of:
-  - a local path
-  - a remote URL: `https://`, `http://`, `ssh://`, `git://` or `file://`
+- `source: 'local' | 'remote'` — how to read `input`. The caller decides, so a
+  folder named like `owner/repo` is never ambiguous.
+- `input: string` — for `local`, a path. For `remote`, one of:
+  - a URL: `https://`, `http://`, `ssh://`, `git://` or `file://`
   - an scp-style SSH address: `git@host:owner/repo.git`
   - GitHub shorthand: `owner/repo`
 
@@ -29,9 +30,6 @@ type ResolvedRepo = {
 
 ## Behavioral rules
 
-- An existing local path always wins over GitHub shorthand.
-- Input that matches no remote form is treated as a local path. It is not
-  validated here; `gitExtractor` reports `REPO_NOT_FOUND`.
 - Remotes are cloned to a temp directory with
   `--filter=blob:none --no-checkout`: full history, no file contents. Shallow
   clones are not used because history is what is being analysed.
@@ -44,6 +42,8 @@ type ResolvedRepo = {
 
 ## Errors & edge cases
 
+- `local` input without a `.git` entry, or `remote` input that matches no remote
+  form → `AnalysisError('REPO_NOT_FOUND', { cause })` explaining which.
 - Clone or fetch failure → remove the temp directory and throw
   `AnalysisError('CLONE_FAILED', { cause })`. Credentials embedded in the URL
   are redacted from the cause's message.
@@ -53,7 +53,8 @@ type ResolvedRepo = {
 
 1. URL, scp-style and shorthand inputs are recognised as remotes.
 2. `github` is inferred for github.com only.
-3. Existing local path wins over shorthand; other input is local.
+3. Local input that is not a git repository, and unrecognised remote input →
+   `REPO_NOT_FOUND`.
 4. `ext::` and option-like input are not treated as remotes.
 5. Credentials do not appear in `displayName` or in clone errors.
 6. A remote clone yields the same commits as the source repo, with workflow
