@@ -67,6 +67,12 @@ AI results are cached in `~/.cache/workflow-archaeologist/cache.db` (or under
 `$XDG_CACHE_HOME`), so re-runs only pay for new commits, and a failed run picks up
 where it stopped. Use `--no-cache` to re-analyse everything.
 
+Reports are Markdown by default. `--format pdf` needs Chrome, which Puppeteer
+downloads during `pnpm install`. If it reports that Chrome is missing, run
+`npx puppeteer browsers install chrome` in `packages/cli`. With the current
+Puppeteer version that download fails on Node.js 26 but works on 22, or you can
+point `PUPPETEER_EXECUTABLE_PATH` at an existing Chrome.
+
 Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
 are not included.
 
