@@ -37,8 +37,21 @@ pnpm build
 Run the CLI against a local repo:
 
 ```bash
-pnpm --filter @workflow-archaeologist/cli run start -- ./path/to/repo
+node packages/cli/dist/index.js analyze ./path/to/repo
 ```
+
+Or against a remote one, by URL or GitHub shorthand:
+
+```bash
+node packages/cli/dist/index.js analyze owner/repo
+node packages/cli/dist/index.js analyze https://gitlab.com/group/repo.git
+node packages/cli/dist/index.js analyze git@github.com:owner/private-repo.git
+```
+
+Remote repositories are cloned to a temp directory (full history, but only
+workflow file contents) and removed afterwards. Private repositories use your
+existing git credentials or SSH keys. For GitHub remotes, `--github-token` is
+enough to enable PR enrichment; the owner and repo are inferred.
 
 Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
 are not included.
@@ -82,6 +95,7 @@ pnpm build
 | `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
 | `analyzer` | ✅ | ✅ 14/14 | ✅ |
 | `cache/db` | ✅ | ✅ 10/10 | ✅ |
+| `repoResolver` | ✅ | ✅ | ✅ |
 | `workflowFiles` | ✅ | ✅ | ✅ |
 | `cli reporter` | ⬜ | ⬜ | ⬜ |
 
@@ -112,6 +126,7 @@ written.
 - [riskDetector.spec.md](docs/specs/riskDetector.spec.md)
 - [githubEnricher.spec.md](docs/specs/githubEnricher.spec.md)
 - [analyzer.spec.md](docs/specs/analyzer.spec.md)
+- [repoResolver.spec.md](docs/specs/repoResolver.spec.md)
 - [workflowFiles.spec.md](docs/specs/workflowFiles.spec.md)
 
 ---

@@ -1,6 +1,7 @@
 export * from './types/index.js';
 export * from './extractor/gitExtractor.js';
 export * from './extractor/githubEnricher.js';
+export * from './extractor/repoResolver.js';
 export * from './extractor/workflowFiles.js';
 export * from './ai/analyzer.js';
 export * from './ai/prompts.js';
@@ -12,6 +13,7 @@ export class AnalysisError extends Error {
   public code:
     | 'REPO_NOT_FOUND'
     | 'GIT_ERROR'
+    | 'CLONE_FAILED'
     | 'AI_EMPTY_RESPONSE'
     | 'AI_AUTH_ERROR'
     | 'AI_API_ERROR'
@@ -25,6 +27,7 @@ export class AnalysisError extends Error {
     code:
       | 'REPO_NOT_FOUND'
       | 'GIT_ERROR'
+      | 'CLONE_FAILED'
       | 'AI_EMPTY_RESPONSE'
       | 'AI_AUTH_ERROR'
       | 'AI_API_ERROR'
