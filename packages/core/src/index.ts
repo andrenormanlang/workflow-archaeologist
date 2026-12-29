@@ -20,7 +20,8 @@ export class AnalysisError extends Error {
     | 'GITHUB_AUTH_ERROR'
     | 'GITHUB_RATE_LIMITED'
     | 'GITHUB_API_ERROR'
-    | 'CACHE_INIT_ERROR';
+    | 'CACHE_INIT_ERROR'
+    | 'CACHE_WRITE_ERROR';
   public cause?: unknown;
 
   constructor(
@@ -34,7 +35,8 @@ export class AnalysisError extends Error {
       | 'GITHUB_AUTH_ERROR'
       | 'GITHUB_RATE_LIMITED'
       | 'GITHUB_API_ERROR'
-      | 'CACHE_INIT_ERROR',
+      | 'CACHE_INIT_ERROR'
+      | 'CACHE_WRITE_ERROR',
     options?: { cause?: unknown }
   ) {
     super(code);

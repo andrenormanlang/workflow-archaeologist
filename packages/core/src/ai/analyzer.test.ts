@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { analyzeCommits } from './analyzer.js';
+import { analyzeCommits, decisionCacheKey } from './analyzer.js';
 import { AnalysisError } from '../index.js';
 import type { EnrichedCommit } from '../extractor/githubEnricher.js';
 
@@ -265,4 +265,40 @@ describe('analyzer', () => {
     ).rejects.toMatchObject({ code: 'AI_API_ERROR' });
   });
 
+  it('reports each finished decision through onDecision, even if a later call fails', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate
+      .mockResolvedValueOnce(validAIResponse)
+      .mockRejectedValueOnce(new Error('boom'));
+    const second = { ...baseCommit, sha: 'b'.repeat(40) };
+    const onDecision = vi.fn();
+
+    await expect(
+      analyzeCommits([baseCommit, second], { apiKey: 'test-key', onDecision })
+    ).rejects.toMatchObject({ code: 'AI_API_ERROR' });
+
+    expect(onDecision).toHaveBeenCalledTimes(1);
+    expect(onDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ commitSha: baseCommit.sha }), baseCommit
+    );
+  });
+});
+
+describe('decisionCacheKey', () => {
+  it('starts with sha::filePath and is stable', () => {
+    const key = decisionCacheKey(baseCommit);
+    expect(key.startsWith(`${baseCommit.sha}::${baseCommit.filePath}::`)).toBe(true);
+    expect(decisionCacheKey({ ...baseCommit })).toBe(key);
+  });
+
+  it('changes with the PR context and the model', () => {
+    const key = decisionCacheKey(baseCommit);
+    expect(decisionCacheKey(commitWithPR)).not.toBe(key);
+    expect(decisionCacheKey(baseCommit, 'another-model')).not.toBe(key);
+  });
+
+  it('ignores how git formats the diff', () => {
+    expect(decisionCacheKey({ ...baseCommit, diff: 'index abc1234..def5678' }))
+      .toBe(decisionCacheKey({ ...baseCommit, diff: 'index abc12345..def56789' }));
+  });
 });

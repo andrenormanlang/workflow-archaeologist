@@ -1,4 +1,7 @@
 import { Command } from "commander";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import {
   extractWorkflowCommits,
   enrichCommits,
@@ -6,13 +9,19 @@ import {
   detectRisks,
   assembleReport,
   createCache,
+  decisionCacheKey,
   readWorkflowFiles,
   resolveRepo,
   AnalysisError,
 } from "@workflow-archaeologist/core";
 import { generateMarkdown } from "./reporter/markdown.js";
 import { generatePdf } from "./reporter/pdf.js";
-import type { EnrichedCommit, ResolvedRepo } from "@workflow-archaeologist/core";
+import type {
+  Cache,
+  Decision,
+  EnrichedCommit,
+  ResolvedRepo,
+} from "@workflow-archaeologist/core";
 
 // Fail on missing credentials instead of prompting in the middle of a run.
 process.env.GIT_TERMINAL_PROMPT ??= "0";
@@ -20,6 +29,31 @@ process.env.GIT_TERMINAL_PROMPT ??= "0";
 // Exit normally on interruption so temporary clones are removed.
 process.once("SIGINT", () => process.exit(130));
 process.once("SIGTERM", () => process.exit(143));
+
+const CACHE_PATH = path.join(
+  process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
+  "workflow-archaeologist",
+  "cache.db",
+);
+
+function warnCacheUnavailable(err: unknown): void {
+  const cause = err instanceof AnalysisError ? err.cause : err;
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  console.warn(
+    `⚠️  Cache at ${CACHE_PATH} is unavailable (${reason}) — results won't be saved`,
+  );
+}
+
+/** Falls back to memory: a broken cache shouldn't prevent an analysis. */
+async function openCache(): Promise<Cache> {
+  try {
+    fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true, mode: 0o700 });
+    return await createCache(CACHE_PATH);
+  } catch (err) {
+    warnCacheUnavailable(err);
+    return createCache();
+  }
+}
 
 const program = new Command();
 
@@ -40,7 +74,7 @@ program
   .option("--github-owner <owner>", "GitHub repository owner (inferred for GitHub remotes)")
   .option("--github-repo <repo>", "GitHub repository name (inferred for GitHub remotes)")
   .option("--anthropic-key <key>", "Anthropic API key")
-  .option("--no-cache", "skip cache and re-analyse all commits")
+  .option("--no-cache", "re-analyse all commits, replacing cached results")
   .action(
     async (
       repoInput: string,
@@ -56,6 +90,7 @@ program
       },
     ) => {
       let repo: ResolvedRepo | undefined;
+      let cache: Cache | undefined;
       try {
         const format = opts.format === "pdf" ? "pdf" : "md";
         const outputPath = opts.output ?? `report.${format}`;
@@ -99,42 +134,54 @@ program
         }
 
         // step 3 — cache lookup + AI analysis
-        const cache = await createCache();
-        const toAnalyze = enriched.filter((c) => {
-          if (!opts.cache) return true;
-          return cache.getDecision(`${c.sha}::${c.filePath}`) === null;
-        });
+        cache = await openCache();
+        const decisionsByKey = new Map<string, Decision>();
+        if (opts.cache) {
+          for (const c of enriched) {
+            const key = decisionCacheKey(c);
+            const cached = cache.getDecision(key);
+            if (cached) decisionsByKey.set(key, cached);
+          }
+        }
+        const toAnalyze = enriched.filter(
+          (c) => !decisionsByKey.has(decisionCacheKey(c)),
+        );
 
-        console.log(`🤖 Analysing ${toAnalyze.length} commits with AI...`);
+        console.log(
+          `🤖 Analysing ${toAnalyze.length} commits with AI (${decisionsByKey.size} cached)...`,
+        );
 
-        const apiKey = opts.anthropicKey ?? process.env.ANTHROPIC_API_KEY;
-        if (!apiKey) {
-          throw new Error(
-            "No Anthropic API key found. Pass --anthropic-key or set ANTHROPIC_API_KEY env var.",
-          );
+        if (toAnalyze.length > 0) {
+          const apiKey = opts.anthropicKey ?? process.env.ANTHROPIC_API_KEY;
+          if (!apiKey) {
+            throw new Error(
+              "No Anthropic API key found. Pass --anthropic-key or set ANTHROPIC_API_KEY env var.",
+            );
+          }
+
+          const store = cache;
+          let canSave = true;
+          await analyzeCommits(toAnalyze, {
+            apiKey,
+            // save as we go, so a later failure doesn't lose finished work
+            onDecision: (decision, commit) => {
+              const key = decisionCacheKey(commit);
+              decisionsByKey.set(key, decision);
+              // placeholders are failed analyses: retry them next run
+              if (decision.isPlaceholder || !canSave) return;
+              try {
+                store.setDecision(key, decision);
+              } catch (err) {
+                canSave = false;
+                warnCacheUnavailable(err);
+              }
+            },
+          });
         }
 
-        const newDecisions =
-          toAnalyze.length > 0
-            ? await analyzeCommits(toAnalyze, { apiKey })
-            : [];
-
-        // merge cached + new decisions
-        const decisions = enriched
-          .map((c) => {
-            const key = `${c.sha}::${c.filePath}`;
-            const cached = cache.getDecision(key);
-            if (cached) return cached;
-            const fresh = newDecisions.find(
-              (d) => d.commitSha === c.sha && d.filePath === c.filePath,
-            );
-            if (fresh) {
-              cache.setDecision(key, fresh);
-              return fresh;
-            }
-            return null;
-          })
-          .filter(Boolean) as any[];
+        const decisions = enriched.flatMap(
+          (c) => decisionsByKey.get(decisionCacheKey(c)) ?? [],
+        );
 
         // step 4 — risk detection
         console.log("🛡️  Running risk detector...");
@@ -164,8 +211,6 @@ program
         console.log(
           `   ${decisions.length} decisions · ${risks.length} risks · ${report.quickWins.length} quick wins\n`,
         );
-
-        cache.close();
       } catch (err: unknown) {
         console.error(
           "\n❌ Analysis failed:",
@@ -180,6 +225,7 @@ program
         }
         process.exitCode = 1;
       } finally {
+        cache?.close();
         repo?.cleanup();
       }
     },

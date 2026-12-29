@@ -20,6 +20,8 @@ core of the engine — it explains *why* a CI configuration change was made.
   - `model?: string` — Claude model to use (default: `claude-sonnet-4-20250514`)
   - `maxTokens?: number` — max tokens per response (default: `1000`)
   - `apiKey?: string` — Anthropic API key (falls back to `ANTHROPIC_API_KEY` env var)
+  - `onDecision?: (decision, commit) => void` — called as each decision
+    completes, so callers can save progress before a later call fails
 
 ---
 
@@ -163,6 +165,8 @@ Tests must mock the Anthropic SDK — no live API calls.
 10. Long diff → diff is truncated to 3000 characters in the prompt.
 11. Multiple commits → returns one `Decision` per commit, in order.
 12. Network error from SDK → throws `AnalysisError('AI_API_ERROR')`.
+13. `onDecision` is called for finished commits even if a later call fails.
+14. `decisionCacheKey` changes with model and PR context, but not diff formatting.
 
 ---
 

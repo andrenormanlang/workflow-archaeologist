@@ -53,6 +53,10 @@ workflow file contents) and removed afterwards. Private repositories use your
 existing git credentials or SSH keys. For GitHub remotes, `--github-token` is
 enough to enable PR enrichment; the owner and repo are inferred.
 
+AI results are cached in `~/.cache/workflow-archaeologist/cache.db` (or under
+`$XDG_CACHE_HOME`), so re-runs only pay for new commits, and a failed run picks up
+where it stopped. Use `--no-cache` to re-analyse everything.
+
 Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
 are not included.
 
@@ -93,8 +97,8 @@ pnpm build
 | `gitExtractor` | ✅ | ✅ 10/10 | ✅ |
 | `riskDetector` | ✅ | ✅ 23/23 | ✅ |
 | `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
-| `analyzer` | ✅ | ✅ 14/14 | ✅ |
-| `cache/db` | ✅ | ✅ 10/10 | ✅ |
+| `analyzer` | ✅ | ✅ 18/18 | ✅ |
+| `cache/db` | ✅ | ✅ 15/15 | ✅ |
 | `repoResolver` | ✅ | ✅ | ✅ |
 | `workflowFiles` | ✅ | ✅ | ✅ |
 | `cli reporter` | ⬜ | ⬜ | ⬜ |
