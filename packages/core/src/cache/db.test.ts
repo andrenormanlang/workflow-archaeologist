@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { createCache } from "./db.js";
 import type { Decision } from "../types/index.js";
 import type { Cache } from "./db.js";
@@ -98,5 +101,67 @@ describe("cache/db", () => {
     cache.setDecision("key1", sampleDecision);
     expect(cache2.getDecision("key1")).toBeNull();
     cache2.close();
+  });
+});
+
+describe("cache/db on disk", () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-cache-test-"));
+    dbPath = path.join(dir, "cache.db");
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("persists entries across instances, even without close", async () => {
+    const first = await createCache(dbPath);
+    first.setDecision("key1", sampleDecision);
+    first.setDecision("key2", sampleDecision2);
+    first.setEnrichment("sha123", sampleEnrichment);
+
+    const second = await createCache(dbPath);
+    expect(second.getDecision("key1")).toEqual(sampleDecision);
+    expect(second.getDecision("key2")).toEqual(sampleDecision2);
+    expect(second.getEnrichment("sha123")).toEqual(sampleEnrichment);
+    expect(fs.readdirSync(dir)).toEqual(["cache.db"]);
+    first.close();
+    second.close();
+  });
+
+  it("persists clearAll", async () => {
+    const first = await createCache(dbPath);
+    first.setDecision("key1", sampleDecision);
+    first.clearAll();
+    first.close();
+    const second = await createCache(dbPath);
+    expect(second.countDecisions()).toBe(0);
+    second.close();
+  });
+
+  it("throws CACHE_INIT_ERROR if the directory does not exist", async () => {
+    await expect(
+      createCache(path.join(dir, "missing", "cache.db")),
+    ).rejects.toMatchObject({ code: "CACHE_INIT_ERROR" });
+  });
+
+  it("throws CACHE_INIT_ERROR for a non-SQLite file and leaves it alone", async () => {
+    fs.writeFileSync(dbPath, "not a database");
+    await expect(createCache(dbPath)).rejects.toMatchObject({
+      code: "CACHE_INIT_ERROR",
+    });
+    expect(fs.readFileSync(dbPath, "utf-8")).toBe("not a database");
+  });
+
+  it("throws CACHE_WRITE_ERROR if the cache cannot be written", async () => {
+    const cache = await createCache(dbPath);
+    fs.rmSync(dir, { recursive: true });
+    expect(() => cache.setDecision("key1", sampleDecision)).toThrow(
+      expect.objectContaining({ code: "CACHE_WRITE_ERROR" }),
+    );
+    cache.close();
   });
 });

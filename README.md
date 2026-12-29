@@ -34,11 +34,47 @@ pnpm install
 pnpm build
 ```
 
+Set your Anthropic API key, either by exporting `ANTHROPIC_API_KEY` or with a
+`.env` file:
+
+```bash
+cp .env.example .env   # then fill in ANTHROPIC_API_KEY
+```
+
+The CLI doesn't load `.env` by itself: add `--env-file=.env` after `node` in the
+commands below (needs Node.js 20.6+).
+
 Run the CLI against a local repo:
 
 ```bash
-pnpm --filter @workflow-archaeologist/cli run start -- ./path/to/repo
+node packages/cli/dist/index.js analyze ./path/to/repo
 ```
+
+Or against a remote one, by URL or GitHub shorthand:
+
+```bash
+node packages/cli/dist/index.js analyze owner/repo
+node packages/cli/dist/index.js analyze https://gitlab.com/group/repo.git
+node packages/cli/dist/index.js analyze git@github.com:owner/private-repo.git
+```
+
+Remote repositories are cloned to a temp directory (full history, but only
+workflow file contents) and removed afterwards. Private repositories use your
+existing git credentials or SSH keys. For GitHub remotes, `--github-token` is
+enough to enable PR enrichment; the owner and repo are inferred.
+
+AI results are cached in `~/.cache/workflow-archaeologist/cache.db` (or under
+`$XDG_CACHE_HOME`), so re-runs only pay for new commits, and a failed run picks up
+where it stopped. Use `--no-cache` to re-analyse everything.
+
+Reports are Markdown by default. `--format pdf` needs Chrome, which Puppeteer
+downloads during `pnpm install`. If it reports that Chrome is missing, run
+`npx puppeteer browsers install chrome` in `packages/cli`. With the current
+Puppeteer version that download fails on Node.js 26 but works on 22, or you can
+point `PUPPETEER_EXECUTABLE_PATH` at an existing Chrome.
+
+Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
+are not included.
 
 ---
 
@@ -75,13 +111,15 @@ pnpm build
 | Module | Spec | Tests | Implementation |
 | --- | --- | --- | --- |
 | `gitExtractor` | ✅ | ✅ 10/10 | ✅ |
-| `riskDetector` | ✅ | ✅ 15/15 | ✅ |
+| `riskDetector` | ✅ | ✅ 23/23 | ✅ |
 | `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
-| `analyzer` | ✅ | ✅ 14/14 | ✅ |
-| `cache/db` | ✅ | ✅ 10/10 | ✅ |
+| `analyzer` | ✅ | ✅ 23/23 | ✅ |
+| `cache/db` | ✅ | ✅ 15/15 | ✅ |
+| `repoResolver` | ✅ | ✅ | ✅ |
+| `workflowFiles` | ✅ | ✅ | ✅ |
 | `cli reporter` | ⬜ | ⬜ | ⬜ |
 
-**105 tests passing across 5 modules.**
+**128 tests passing across 8 modules.**
 
 ---
 
@@ -108,6 +146,8 @@ written.
 - [riskDetector.spec.md](docs/specs/riskDetector.spec.md)
 - [githubEnricher.spec.md](docs/specs/githubEnricher.spec.md)
 - [analyzer.spec.md](docs/specs/analyzer.spec.md)
+- [repoResolver.spec.md](docs/specs/repoResolver.spec.md)
+- [workflowFiles.spec.md](docs/specs/workflowFiles.spec.md)
 
 ---
 

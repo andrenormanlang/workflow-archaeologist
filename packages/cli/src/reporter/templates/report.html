@@ -70,7 +70,7 @@
     <div class="quickwin-type">{{ win.type | upper }}</div>
     <div>
       <div class="quickwin-desc">{{ win.description }}</div>
-      <div class="quickwin-path">{{ win.filePath }}{% if win.commitSha %} · {{ win.commitSha[:8] }}{% endif %}</div>
+      <div class="quickwin-path">{{ win.filePath }}{% if win.commitSha %} · {{ win.commitSha.slice(0, 8) }}{% endif %}</div>
     </div>
   </div>
   {% endfor %}
@@ -83,7 +83,7 @@
     {% for d in decisions %}
     <div class="decision">
       <div class="decision-header">
-        <span class="sha">{{ d.commitSha[:8] }}</span>
+        <span class="sha">{{ d.commitSha.slice(0, 8) }}</span>
         {% if d.isPlaceholder %}
           <span class="badge placeholder">placeholder</span>
         {% else %}

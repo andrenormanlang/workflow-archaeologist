@@ -1,4 +1,7 @@
 import initSqlJs from 'sql.js';
+import fs from 'fs';
+import path from 'path';
+import { AnalysisError } from '../index.js';
 import type { Decision } from '../types/index.js';
 
 export interface Cache {
@@ -28,9 +31,26 @@ class SqlCache implements Cache {
   private db: import('sql.js').Database;
   private closed = false;
 
-  constructor(db: import('sql.js').Database) {
+  /** Without a filePath the cache lives in memory only. */
+  constructor(db: import('sql.js').Database, private filePath?: string) {
     this.db = db;
     this.db.run(SCHEMA);
+  }
+
+  // sql.js works on an in-memory copy, so every change is written back at once:
+  // entries survive even if the run fails or is interrupted later.
+  private save(): void {
+    if (!this.filePath) return;
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    try {
+      // rename is atomic, so an interrupted write cannot corrupt the cache;
+      // owner-only because entries may describe private repositories
+      fs.writeFileSync(tmpPath, this.db.export(), { mode: 0o600 });
+      fs.renameSync(tmpPath, this.filePath);
+    } catch (err) {
+      fs.rmSync(tmpPath, { force: true });
+      throw new AnalysisError('CACHE_WRITE_ERROR', { cause: err });
+    }
   }
 
   getDecision(key: string): Decision | null {
@@ -56,6 +76,7 @@ class SqlCache implements Cache {
       'INSERT OR REPLACE INTO decisions (key, value, createdAt) VALUES (?, ?, ?)',
       [key, JSON.stringify(decision), new Date().toISOString()]
     );
+    this.save();
   }
 
   getEnrichment(key: string): unknown | null {
@@ -81,11 +102,13 @@ class SqlCache implements Cache {
       'INSERT OR REPLACE INTO enrichments (key, value, createdAt) VALUES (?, ?, ?)',
       [key, JSON.stringify(data), new Date().toISOString()]
     );
+    this.save();
   }
 
   clearAll(): void {
     this.db.run('DELETE FROM decisions');
     this.db.run('DELETE FROM enrichments');
+    this.save();
   }
 
   countDecisions(): number {
@@ -102,8 +125,18 @@ class SqlCache implements Cache {
   }
 }
 
-export async function createCache(_dbPath?: string): Promise<Cache> {
+export async function createCache(dbPath = ':memory:'): Promise<Cache> {
   const SQL = await initSqlJs();
-  const db = new SQL.Database();
-  return new SqlCache(db);
+  if (dbPath === ':memory:') return new SqlCache(new SQL.Database());
+
+  try {
+    if (!fs.statSync(path.dirname(dbPath)).isDirectory()) {
+      throw new Error(`Not a directory: ${path.dirname(dbPath)}`);
+    }
+    const existing = fs.existsSync(dbPath) ? fs.readFileSync(dbPath) : undefined;
+    // the constructor runs the schema, which fails if the file is not SQLite
+    return new SqlCache(new SQL.Database(existing), dbPath);
+  } catch (err) {
+    throw new AnalysisError('CACHE_INIT_ERROR', { cause: err });
+  }
 }

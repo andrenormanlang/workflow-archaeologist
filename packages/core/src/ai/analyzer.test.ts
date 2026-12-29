@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { analyzeCommits } from './analyzer.js';
+import { analyzeCommits, decisionCacheKey } from './analyzer.js';
 import { AnalysisError } from '../index.js';
 import type { EnrichedCommit } from '../extractor/githubEnricher.js';
 
@@ -183,6 +183,55 @@ describe('analyzer', () => {
     ).rejects.toMatchObject({ code: 'AI_EMPTY_RESPONSE' });
   });
 
+  it('reads the answer when a thinking block comes first', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate.mockResolvedValue({
+      stop_reason: 'end_turn',
+      content: [
+        { type: 'thinking', thinking: '', signature: 'sig' },
+        ...validAIResponse.content,
+      ],
+    });
+
+    const [decision] = await analyzeCommits([baseCommit], { apiKey: 'test-key' });
+    expect(decision.isPlaceholder).toBe(false);
+    expect(decision.confidence).toBe('high');
+  });
+
+  it.each([
+    ['a refusal', { stop_reason: 'refusal', content: [] }],
+    ['a refusal with partial text', { ...validAIResponse, stop_reason: 'refusal' }],
+    ['running out of tokens while thinking', {
+      stop_reason: 'max_tokens',
+      content: [{ type: 'thinking', thinking: '', signature: 'sig' }],
+    }],
+  ])('returns a placeholder for %s and carries on', async (_name, response) => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(validAIResponse);
+
+    const result = await analyzeCommits(
+      [baseCommit, { ...baseCommit, sha: 'b'.repeat(40) }],
+      { apiKey: 'test-key' }
+    );
+    expect(result.map(d => d.isPlaceholder)).toEqual([true, false]);
+  });
+
+  it('sends a request that claude-sonnet-5-6 accepts', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate.mockResolvedValue(validAIResponse);
+
+    await analyzeCommits([baseCommit], { apiKey: 'test-key' });
+    // no thinking, sampling or prefill settings: the model rejects those
+    expect(__mockCreate).toHaveBeenLastCalledWith({
+      model: 'claude-sonnet-5-6',
+      max_tokens: 4096,
+      messages: [{ role: 'user', content: expect.any(String) }],
+      output_config: { effort: 'low' },
+    });
+  });
+
   it('coerces invalid confidence value to low', async () => {
     const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
     __mockCreate.mockResolvedValue(invalidConfidenceResponse);
@@ -265,4 +314,40 @@ describe('analyzer', () => {
     ).rejects.toMatchObject({ code: 'AI_API_ERROR' });
   });
 
+  it('reports each finished decision through onDecision, even if a later call fails', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate
+      .mockResolvedValueOnce(validAIResponse)
+      .mockRejectedValueOnce(new Error('boom'));
+    const second = { ...baseCommit, sha: 'b'.repeat(40) };
+    const onDecision = vi.fn();
+
+    await expect(
+      analyzeCommits([baseCommit, second], { apiKey: 'test-key', onDecision })
+    ).rejects.toMatchObject({ code: 'AI_API_ERROR' });
+
+    expect(onDecision).toHaveBeenCalledTimes(1);
+    expect(onDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ commitSha: baseCommit.sha }), baseCommit
+    );
+  });
+});
+
+describe('decisionCacheKey', () => {
+  it('starts with sha::filePath and is stable', () => {
+    const key = decisionCacheKey(baseCommit);
+    expect(key.startsWith(`${baseCommit.sha}::${baseCommit.filePath}::`)).toBe(true);
+    expect(decisionCacheKey({ ...baseCommit })).toBe(key);
+  });
+
+  it('changes with the PR context and the model', () => {
+    const key = decisionCacheKey(baseCommit);
+    expect(decisionCacheKey(commitWithPR)).not.toBe(key);
+    expect(decisionCacheKey(baseCommit, 'another-model')).not.toBe(key);
+  });
+
+  it('ignores how git formats the diff', () => {
+    expect(decisionCacheKey({ ...baseCommit, diff: 'index abc1234..def5678' }))
+      .toBe(decisionCacheKey({ ...baseCommit, diff: 'index abc12345..def56789' }));
+  });
 });

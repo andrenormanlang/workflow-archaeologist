@@ -4,3 +4,8 @@ dist
 pnpm-lock.yaml
 coverage
 *.log
+.env
+.env.*
+!.env.example
+/report.md
+/report.pdf
