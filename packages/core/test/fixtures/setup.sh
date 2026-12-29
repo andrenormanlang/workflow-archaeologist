@@ -9,7 +9,7 @@ rm -rf "$FIXTURE_DIR"
 mkdir -p "$FIXTURE_DIR"
 cd "$FIXTURE_DIR"
 
-git init
+git init -b main
 git config user.email "test@example.com"
 git config user.name "Test User"
 

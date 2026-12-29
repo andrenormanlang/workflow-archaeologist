@@ -27,7 +27,7 @@ workflow-archaeologist/
 
 ## Getting started
 
-**Prerequisites:** Node.js 18+, pnpm 8+
+**Prerequisites:** Node.js 22+, pnpm 8+
 
 ```bash
 pnpm install
