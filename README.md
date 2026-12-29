@@ -34,6 +34,16 @@ pnpm install
 pnpm build
 ```
 
+Set your Anthropic API key, either by exporting `ANTHROPIC_API_KEY` or with a
+`.env` file:
+
+```bash
+cp .env.example .env   # then fill in ANTHROPIC_API_KEY
+```
+
+The CLI doesn't load `.env` by itself: add `--env-file=.env` after `node` in the
+commands below (needs Node.js 20.6+).
+
 Run the CLI against a local repo:
 
 ```bash
@@ -103,7 +113,7 @@ pnpm build
 | `workflowFiles` | ✅ | ✅ | ✅ |
 | `cli reporter` | ⬜ | ⬜ | ⬜ |
 
-**105 tests passing across 5 modules.**
+**128 tests passing across 8 modules.**
 
 ---
 
