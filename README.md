@@ -1,5 +1,7 @@
 # Workflow Archaeologist
 
+[![CI](https://github.com/andrenormanlang/workflow-archaeologist/actions/workflows/ci.yml/badge.svg)](https://github.com/andrenormanlang/workflow-archaeologist/actions/workflows/ci.yml)
+
 Workflow Archaeologist analyses a repository's Git history and reverse-engineers
 the reasons behind CI/workflow configuration choices.
 
@@ -19,6 +21,8 @@ workflow-archaeologist/
 ├── packages/
 │   ├── core/        — engine: git extraction, AI analysis, risk detection
 │   └── cli/         — CLI consumer of the core engine
+├── .github/
+│   └── workflows/   — CI: build and tests
 ├── docs/
 │   └── specs/       — spec-driven module contracts
 ├── turbo.json
@@ -76,6 +80,24 @@ point `PUPPETEER_EXECUTABLE_PATH` at an existing Chrome.
 Risk flags are based on the workflow files at `HEAD`, so uncommitted changes
 are not included.
 
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--format <format>` | `md` (default) or `pdf` |
+| `--output <path>` | Report path (default: `report.md` or `report.pdf`) |
+| `--max-commits <number>` | Maximum workflow changes to analyse (default: 50) |
+| `--github-token <token>` | Adds pull request context from GitHub |
+| `--github-owner <owner>`, `--github-repo <repo>` | Needed with a token for local repos; inferred for GitHub remotes |
+| `--anthropic-key <key>` | Overrides `ANTHROPIC_API_KEY` |
+| `--no-cache` | Re-analyses everything and replaces cached results |
+
+### Cost
+
+Each workflow change that isn't cached takes one request to `claude-sonnet-5-6`,
+typically around one US cent at December 2026 prices. A commit that changes several
+workflow files counts once per file. Use `--max-commits` to limit a first run.
+
 ---
 
 ## Development
@@ -104,22 +126,26 @@ pnpm --filter @workflow-archaeologist/core run test
 pnpm build
 ```
 
+### Contributing changes
+
+`main` is protected: changes go through a pull request, and CI must pass on
+Node.js 22 and 26. CI doesn't download Chrome, so check PDF output locally.
+
 ---
 
 ## Implementation status
 
 | Module | Spec | Tests | Implementation |
 | --- | --- | --- | --- |
-| `gitExtractor` | ✅ | ✅ 10/10 | ✅ |
-| `riskDetector` | ✅ | ✅ 23/23 | ✅ |
-| `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
-| `analyzer` | ✅ | ✅ 23/23 | ✅ |
-| `cache/db` | ✅ | ✅ 15/15 | ✅ |
+| `gitExtractor` | ✅ | ✅ | ✅ |
 | `repoResolver` | ✅ | ✅ | ✅ |
 | `workflowFiles` | ✅ | ✅ | ✅ |
-| `cli reporter` | ⬜ | ⬜ | ⬜ |
-
-**128 tests passing across 8 modules.**
+| `riskDetector` | ✅ | ✅ | ✅ |
+| `githubEnricher` | ✅ | ✅ | ✅ |
+| `analyzer` | ✅ | ✅ | ✅ |
+| `cache/db` | ✅ | ✅ | ✅ |
+| `assembler` | ✅ | ✅ | ✅ |
+| `cli reporter` | ⬜ | ⬜ | ✅ |
 
 ---
 
@@ -127,10 +153,8 @@ pnpm build
 
 1. ~~**`githubEnricher`**~~ — ✅ done
 2. ~~**`analyzer`**~~ — ✅ done
-3. **`cache/db`** — SQLite-backed cache keyed by `sha:filePath` to avoid
-   re-analysing commits across runs.
-4. **Report renderer** — Markdown and PDF output via Puppeteer, structured
-   around: executive summary → decision registry → risk flags → quick wins.
+3. ~~**`cache/db`**~~ — ✅ done
+4. ~~**Report renderer**~~ — ✅ done (spec and tests still to be written)
 5. **GitHub App** — post analysis comments automatically on PRs that touch
    `.github/workflows/`.
 
@@ -143,11 +167,13 @@ behavioral rules, error cases, and acceptance criteria before any code is
 written.
 
 - [gitExtractor.spec.md](docs/specs/gitExtractor.spec.md)
+- [repoResolver.spec.md](docs/specs/repoResolver.spec.md)
+- [workflowFiles.spec.md](docs/specs/workflowFiles.spec.md)
 - [riskDetector.spec.md](docs/specs/riskDetector.spec.md)
 - [githubEnricher.spec.md](docs/specs/githubEnricher.spec.md)
 - [analyzer.spec.md](docs/specs/analyzer.spec.md)
-- [repoResolver.spec.md](docs/specs/repoResolver.spec.md)
-- [workflowFiles.spec.md](docs/specs/workflowFiles.spec.md)
+- [cache-db.spec.md](docs/specs/cache-db.spec.md)
+- [assembler.spec.md](docs/specs/assembler.spec.md)
 
 ---
 
@@ -164,3 +190,4 @@ written.
 | CLI framework | `commander` |
 | Tests | `vitest` |
 | Build | `turbo` + `tsc` |
+| CI | GitHub Actions |
