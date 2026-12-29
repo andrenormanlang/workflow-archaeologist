@@ -97,7 +97,7 @@ pnpm build
 | `gitExtractor` | ✅ | ✅ 10/10 | ✅ |
 | `riskDetector` | ✅ | ✅ 23/23 | ✅ |
 | `githubEnricher` | ✅ | ✅ 11/11 | ✅ |
-| `analyzer` | ✅ | ✅ 18/18 | ✅ |
+| `analyzer` | ✅ | ✅ 23/23 | ✅ |
 | `cache/db` | ✅ | ✅ 15/15 | ✅ |
 | `repoResolver` | ✅ | ✅ | ✅ |
 | `workflowFiles` | ✅ | ✅ | ✅ |

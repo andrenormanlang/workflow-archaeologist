@@ -183,6 +183,55 @@ describe('analyzer', () => {
     ).rejects.toMatchObject({ code: 'AI_EMPTY_RESPONSE' });
   });
 
+  it('reads the answer when a thinking block comes first', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate.mockResolvedValue({
+      stop_reason: 'end_turn',
+      content: [
+        { type: 'thinking', thinking: '', signature: 'sig' },
+        ...validAIResponse.content,
+      ],
+    });
+
+    const [decision] = await analyzeCommits([baseCommit], { apiKey: 'test-key' });
+    expect(decision.isPlaceholder).toBe(false);
+    expect(decision.confidence).toBe('high');
+  });
+
+  it.each([
+    ['a refusal', { stop_reason: 'refusal', content: [] }],
+    ['a refusal with partial text', { ...validAIResponse, stop_reason: 'refusal' }],
+    ['running out of tokens while thinking', {
+      stop_reason: 'max_tokens',
+      content: [{ type: 'thinking', thinking: '', signature: 'sig' }],
+    }],
+  ])('returns a placeholder for %s and carries on', async (_name, response) => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(validAIResponse);
+
+    const result = await analyzeCommits(
+      [baseCommit, { ...baseCommit, sha: 'b'.repeat(40) }],
+      { apiKey: 'test-key' }
+    );
+    expect(result.map(d => d.isPlaceholder)).toEqual([true, false]);
+  });
+
+  it('sends a request that claude-sonnet-5-6 accepts', async () => {
+    const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
+    __mockCreate.mockResolvedValue(validAIResponse);
+
+    await analyzeCommits([baseCommit], { apiKey: 'test-key' });
+    // no thinking, sampling or prefill settings: the model rejects those
+    expect(__mockCreate).toHaveBeenLastCalledWith({
+      model: 'claude-sonnet-5-6',
+      max_tokens: 4096,
+      messages: [{ role: 'user', content: expect.any(String) }],
+      output_config: { effort: 'low' },
+    });
+  });
+
   it('coerces invalid confidence value to low', async () => {
     const { __mockCreate } = await import('@anthropic-ai/sdk') as any;
     __mockCreate.mockResolvedValue(invalidConfidenceResponse);

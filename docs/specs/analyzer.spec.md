@@ -17,8 +17,9 @@ core of the engine — it explains *why* a CI configuration change was made.
   contains the raw diff, commit message, author, date, and optional PR context
   (body, linked issues, review comments).
 - `opts?: AnalyzeOptions`:
-  - `model?: string` — Claude model to use (default: `claude-sonnet-4-20250514`)
-  - `maxTokens?: number` — max tokens per response (default: `1000`)
+  - `model?: string` — Claude model to use (default: `claude-sonnet-5-6`)
+  - `maxTokens?: number` — max tokens per response, including thinking
+    (default: `4096`)
   - `apiKey?: string` — Anthropic API key (falls back to `ANTHROPIC_API_KEY` env var)
   - `onDecision?: (decision, commit) => void` — called as each decision
     completes, so callers can save progress before a later call fails
@@ -94,10 +95,23 @@ commit — they are not part of the AI response.
   - `isPlaceholder`: `true`
 - Do NOT throw — degrade gracefully.
 
+### Request settings
+
+- Send `output_config.effort: 'low'`: explaining one diff is a small task, and
+  thinking is billed as output.
+- Do not send `thinking`, sampling parameters or a prefilled assistant turn.
+  `claude-sonnet-5-6` always thinks and rejects settings that conflict with that.
+
+### Reading the response
+
+- Use the `text` blocks only: `thinking` blocks can come before them.
+- `stop_reason: 'refusal'`, or `'max_tokens'` with no text → return a placeholder
+  `Decision`. These concern a single commit, so they must not abort the run.
+
 ### Empty response
 
-- If the Claude API returns an empty `content` array or the first content
-  block has an empty `text` field → throw `AnalysisError('AI_EMPTY_RESPONSE')`.
+- If the response has no text for any other reason → throw
+  `AnalysisError('AI_EMPTY_RESPONSE')`.
 
 ### Missing API key
 
@@ -167,6 +181,10 @@ Tests must mock the Anthropic SDK — no live API calls.
 12. Network error from SDK → throws `AnalysisError('AI_API_ERROR')`.
 13. `onDecision` is called for finished commits even if a later call fails.
 14. `decisionCacheKey` changes with model and PR context, but not diff formatting.
+15. Thinking block before the text → answer is still read.
+16. Refusal, or token limit reached with no text → placeholder, and later commits
+    are still analysed.
+17. Request contains only settings that the default model accepts.
 
 ---
 

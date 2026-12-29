@@ -218,7 +218,7 @@ program
         );
         if (
           err instanceof AnalysisError &&
-          err.code === "CLONE_FAILED" &&
+          (err.code === "CLONE_FAILED" || err.code === "AI_API_ERROR") &&
           err.cause instanceof Error
         ) {
           console.error(err.cause.message);
